@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"time"
 
+	v1beta1constants "github.com/gardener/gardener/pkg/apis/core/v1beta1/constants"
 	gardenerkubernetes "github.com/gardener/gardener/pkg/client/kubernetes"
 	monitoringutils "github.com/gardener/gardener/pkg/component/observability/monitoring/utils"
 	gutil "github.com/gardener/gardener/pkg/utils/gardener"
@@ -138,14 +139,15 @@ func (c *Component) seedResources() (map[string][]byte, error) {
 
 	return registry.AddAllAndSerialize(
 		c.serviceAccount(),
+		c.runServiceAccount(),
 		c.configMap(),
 		deployment,
 		service,
 		c.serviceMonitor(),
 		c.role(),
 		c.roleBinding(),
-		c.roleLeaderElection(),
-		c.roleBindingLeaderElection(),
+		c.runRole(),
+		c.runRoleBinding(),
 	)
 }
 
@@ -159,6 +161,8 @@ func (c *Component) shootResources() (map[string][]byte, error) {
 		c.scannerClusterRoleBinding(),
 		c.exporterClusterRole(),
 		c.exporterClusterRoleBinding(),
+		c.roleLeaderElection(),
+		c.roleBindingLeaderElection(),
 		c.validatingWebhookConfiguration(),
 		c.mutatingWebhookConfiguration(),
 	)
@@ -233,7 +237,7 @@ server:
 leaderElection:
   leaderElect: true
   resourceName: diki-operator-leader-election
-  resourceNamespace: %[1]s
+  resourceNamespace: kube-system
   leaseDuration: 15s
   renewDeadline: 10s
   retryPeriod: 2s
@@ -294,7 +298,7 @@ func (c *Component) deployment() *appsv1.Deployment {
 			Selector:             &metav1.LabelSelector{MatchLabels: c.labels()},
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{
-					Labels: c.labels(),
+					Labels: c.podLabels(),
 				},
 				Spec: corev1.PodSpec{
 					ServiceAccountName: constants.DikiOperatorServiceName,
@@ -445,11 +449,61 @@ func (c *Component) roleBinding() *rbacv1.RoleBinding {
 	}
 }
 
+func (c *Component) runServiceAccount() *corev1.ServiceAccount {
+	return &corev1.ServiceAccount{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "diki-run",
+			Namespace: c.values.Namespace,
+			Labels:    c.labels(),
+		},
+		AutomountServiceAccountToken: ptr.To(false),
+	}
+}
+
+func (c *Component) runRole() *rbacv1.Role {
+	return &rbacv1.Role{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "scanner.diki.gardener.cloud",
+			Namespace: c.values.Namespace,
+			Labels:    c.labels(),
+		},
+		Rules: []rbacv1.PolicyRule{
+			{
+				APIGroups: []string{""},
+				Resources: []string{"pods"},
+				Verbs:     []string{"create", "delete"},
+			},
+		},
+	}
+}
+
+func (c *Component) runRoleBinding() *rbacv1.RoleBinding {
+	return &rbacv1.RoleBinding{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "diki-scanner",
+			Namespace: c.values.Namespace,
+			Labels:    c.labels(),
+		},
+		RoleRef: rbacv1.RoleRef{
+			APIGroup: rbacv1.GroupName,
+			Kind:     "Role",
+			Name:     "scanner.diki.gardener.cloud",
+		},
+		Subjects: []rbacv1.Subject{
+			{
+				Kind:      rbacv1.ServiceAccountKind,
+				Name:      "diki-run",
+				Namespace: c.values.Namespace,
+			},
+		},
+	}
+}
+
 func (c *Component) roleLeaderElection() *rbacv1.Role {
 	return &rbacv1.Role{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      constants.DikiOperatorServiceName + "-leader-election",
-			Namespace: c.values.Namespace,
+			Namespace: metav1.NamespaceSystem,
 			Labels:    c.labels(),
 		},
 		Rules: []rbacv1.PolicyRule{
@@ -471,7 +525,7 @@ func (c *Component) roleBindingLeaderElection() *rbacv1.RoleBinding {
 	return &rbacv1.RoleBinding{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      constants.DikiOperatorServiceName + "-leader-election",
-			Namespace: c.values.Namespace,
+			Namespace: metav1.NamespaceSystem,
 			Labels:    c.labels(),
 		},
 		RoleRef: rbacv1.RoleRef{
@@ -482,8 +536,8 @@ func (c *Component) roleBindingLeaderElection() *rbacv1.RoleBinding {
 		Subjects: []rbacv1.Subject{
 			{
 				Kind:      rbacv1.ServiceAccountKind,
-				Name:      constants.DikiOperatorServiceName,
-				Namespace: c.values.Namespace,
+				Name:      c.values.OperatorShootAccessServiceAccountName,
+				Namespace: metav1.NamespaceSystem,
 			},
 		},
 	}
@@ -758,5 +812,15 @@ func (c *Component) mutatingWebhookConfiguration() *admissionregistrationv1.Muta
 func (c *Component) labels() map[string]string {
 	return map[string]string{
 		"app.kubernetes.io/name": constants.DikiOperatorServiceName,
+	}
+}
+
+func (c *Component) podLabels() map[string]string {
+	return map[string]string{
+		"app.kubernetes.io/name":                                constants.DikiOperatorServiceName,
+		v1beta1constants.LabelNetworkPolicyToDNS:                v1beta1constants.LabelNetworkPolicyAllowed,
+		v1beta1constants.LabelNetworkPolicyToRuntimeAPIServer:   v1beta1constants.LabelNetworkPolicyAllowed,
+		v1beta1constants.LabelNetworkPolicyToPublicNetworks:     v1beta1constants.LabelNetworkPolicyAllowed,
+		v1beta1constants.LabelNetworkPolicyToPrivateNetworks:    v1beta1constants.LabelNetworkPolicyAllowed,
 	}
 }
