@@ -48,7 +48,7 @@ rules:
   resources:
   - managedresources
   resourceNames:
-  - extension-diki-operator
+  - extension-diki-seed
   - extension-diki-shoot
   verbs:
   - update

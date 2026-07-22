@@ -16,6 +16,8 @@ build:
             - imagevector
             - imagevector/images.yaml
             - pkg/cmd
+            - pkg/component/dikioperator
+            - pkg/component/dikioperator/crds
             - pkg/constants
             - pkg/controller/lifecycle
             - VERSION

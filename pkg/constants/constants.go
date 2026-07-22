@@ -13,4 +13,17 @@ const (
 	FinalizerSuffix = "diki"
 	// Origin is the origin used for the diki ManagedResources.
 	Origin = "diki"
+	// ImageNameDikiOperator is the image name for the diki-operator.
+	ImageNameDikiOperator = "diki-operator"
+
+	// ManagedResourceNameSeed is the name of the seed ManagedResource.
+	ManagedResourceNameSeed = "extension-diki-seed"
+	// ManagedResourceNameShoot is the name of the shoot ManagedResource.
+	ManagedResourceNameShoot = "extension-diki-shoot"
+
+	// DikiOperatorServiceName is the application name for the diki-operator.
+	DikiOperatorServiceName = "diki-operator"
+
+	// WebhookTLSSecretName is the name of the TLS secret used by the diki-operator webhook server.
+	WebhookTLSSecretName = DikiOperatorServiceName + "-tls"
 )
