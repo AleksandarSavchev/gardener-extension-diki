@@ -139,8 +139,6 @@ func (c *Component) seedResources() (map[string][]byte, error) {
 		c.serviceMonitor(),
 		c.role(),
 		c.roleBinding(),
-		c.runRole(),
-		c.runRoleBinding(),
 	)
 }
 
@@ -152,6 +150,8 @@ func (c *Component) shootResources() (map[string][]byte, error) {
 		c.operatorClusterRoleBinding(),
 		c.scannerClusterRole(),
 		c.scannerClusterRoleBinding(),
+		c.scannerRole(),
+		c.scannerRoleBinding(),
 		c.exporterClusterRole(),
 		c.exporterClusterRoleBinding(),
 		c.roleLeaderElection(),

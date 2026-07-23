@@ -302,44 +302,6 @@ func (c *Component) runServiceAccount() *corev1.ServiceAccount {
 	}
 }
 
-func (c *Component) runRole() *rbacv1.Role {
-	return &rbacv1.Role{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "scanner.diki.gardener.cloud",
-			Namespace: c.values.Namespace,
-			Labels:    c.labels(),
-		},
-		Rules: []rbacv1.PolicyRule{
-			{
-				APIGroups: []string{""},
-				Resources: []string{"pods"},
-				Verbs:     []string{"create", "delete"},
-			},
-		},
-	}
-}
-
-func (c *Component) runRoleBinding() *rbacv1.RoleBinding {
-	return &rbacv1.RoleBinding{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "diki-scanner",
-			Namespace: c.values.Namespace,
-			Labels:    c.labels(),
-		},
-		RoleRef: rbacv1.RoleRef{
-			APIGroup: rbacv1.GroupName,
-			Kind:     "Role",
-			Name:     "scanner.diki.gardener.cloud",
-		},
-		Subjects: []rbacv1.Subject{
-			{
-				Kind:      rbacv1.ServiceAccountKind,
-				Name:      "diki-run",
-				Namespace: c.values.Namespace,
-			},
-		},
-	}
-}
 
 func (c *Component) podLabels() map[string]string {
 	return map[string]string{
