@@ -11,6 +11,7 @@ import (
 	"github.com/gardener/gardener/extensions/pkg/controller"
 	"github.com/gardener/gardener/extensions/pkg/controller/extension"
 	extensionssecretsmanager "github.com/gardener/gardener/extensions/pkg/util/secret/manager"
+	v1beta1helper "github.com/gardener/gardener/pkg/api/core/v1beta1/helper"
 	extensionsv1alpha1 "github.com/gardener/gardener/pkg/apis/extensions/v1alpha1"
 	"github.com/gardener/gardener/pkg/extensions"
 	gutil "github.com/gardener/gardener/pkg/utils/gardener"
@@ -44,11 +45,18 @@ type actuator struct {
 
 // Reconcile the Extension resource.
 func (a *actuator) Reconcile(ctx context.Context, logger logr.Logger, ex *extensionsv1alpha1.Extension) error {
-	namespace := ex.GetNamespace()
+	var (
+		replicas  int32 = 1
+		namespace       = ex.GetNamespace()
+	)
 
 	cluster, err := controller.GetCluster(ctx, a.client, namespace)
 	if err != nil {
 		return fmt.Errorf("failed to get cluster: %w", err)
+	}
+
+	if v1beta1helper.HibernationIsEnabled(cluster.Shoot) {
+		replicas = 0
 	}
 
 	operatorShootAccessSecret := gutil.NewShootAccessSecret(gutil.SecretNamePrefixShootAccess+operatorShootAccessSecretNamePrefix, namespace)
@@ -77,7 +85,7 @@ func (a *actuator) Reconcile(ctx context.Context, logger logr.Logger, ex *extens
 		return fmt.Errorf("secret %q not found", secrets.CAName)
 	}
 
-	comp, err := a.newComponent(namespace, cluster, operatorShootAccessSecret, runnerShootAccessSecret, generatedSecrets[constants.WebhookTLSSecretName].Name, caBundleSecret.Data[secretsutils.DataKeyCertificateBundle])
+	comp, err := a.newComponent(namespace, cluster, replicas, operatorShootAccessSecret, runnerShootAccessSecret, generatedSecrets[constants.WebhookTLSSecretName].Name, caBundleSecret.Data[secretsutils.DataKeyCertificateBundle])
 	if err != nil {
 		return err
 	}
@@ -122,7 +130,7 @@ func (a *actuator) delete(ctx context.Context, logger logr.Logger, ex *extension
 	operatorShootAccessSecret := gutil.NewShootAccessSecret(gutil.SecretNamePrefixShootAccess+operatorShootAccessSecretNamePrefix, namespace)
 	runnerShootAccessSecret := gutil.NewShootAccessSecret(gutil.SecretNamePrefixShootAccess+runnerShootAccessSecretNamePrefix, namespace)
 
-	comp, err := a.newComponent(namespace, cluster, operatorShootAccessSecret, runnerShootAccessSecret, "", nil)
+	comp, err := a.newComponent(namespace, cluster, 0, operatorShootAccessSecret, runnerShootAccessSecret, "", nil)
 	if err != nil {
 		return err
 	}
@@ -170,7 +178,7 @@ func (a *actuator) Restore(ctx context.Context, logger logr.Logger, ex *extensio
 	return a.Reconcile(ctx, logger, ex)
 }
 
-func (a *actuator) newComponent(namespace string, cluster *extensions.Cluster, operatorShootAccessSecret, runnerShootAccessSecret *gutil.AccessSecret, serverTLSSecretName string, webhookCABundle []byte) (*dikioperator.Component, error) {
+func (a *actuator) newComponent(namespace string, cluster *extensions.Cluster, replicas int32, operatorShootAccessSecret, runnerShootAccessSecret *gutil.AccessSecret, serverTLSSecretName string, webhookCABundle []byte) (*dikioperator.Component, error) {
 	image, err := imagevector.ImageVector().FindImage(constants.ImageNameDikiOperator)
 	if err != nil {
 		return nil, fmt.Errorf("failed to find image %s: %w", constants.ImageNameDikiOperator, err)
@@ -178,6 +186,7 @@ func (a *actuator) newComponent(namespace string, cluster *extensions.Cluster, o
 
 	return dikioperator.New(a.client, dikioperator.Values{
 		Image:                                 image.String(),
+		Replicas:                              replicas,
 		Namespace:                             namespace,
 		GenericTokenKubeconfigSecretName:      extensions.GenericTokenKubeconfigSecretNameFromCluster(cluster),
 		OperatorShootAccessSecretName:         operatorShootAccessSecret.Secret.Name,

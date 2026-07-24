@@ -21,6 +21,8 @@ const (
 type Values struct {
 	// Image is the container image for the diki-operator.
 	Image string
+	// Replicas is the number of diki-operator replicas.
+	Replicas int32
 	// Namespace is the shoot namespace on the seed.
 	Namespace string
 	// GenericTokenKubeconfigSecretName is the name of the generic token kubeconfig secret.
