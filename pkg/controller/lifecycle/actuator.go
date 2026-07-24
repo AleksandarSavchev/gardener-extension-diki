@@ -95,6 +95,23 @@ func (a *actuator) Reconcile(ctx context.Context, logger logr.Logger, ex *extens
 
 // Delete the Extension resource.
 func (a *actuator) Delete(ctx context.Context, logger logr.Logger, ex *extensionsv1alpha1.Extension) error {
+	return a.delete(ctx, logger, ex, false, false)
+}
+
+// ForceDelete the Extension resource.
+//
+// We don't need to wait for the ManagedResource deletion because ManagedResources are finalized by gardenlet
+// in a later step in the Shoot force deletion flow.
+func (a *actuator) ForceDelete(ctx context.Context, logger logr.Logger, ex *extensionsv1alpha1.Extension) error {
+	return a.delete(ctx, logger, ex, false, true)
+}
+
+// Migrate the Extension resource.
+func (a *actuator) Migrate(ctx context.Context, logger logr.Logger, ex *extensionsv1alpha1.Extension) error {
+	return a.delete(ctx, logger, ex, true, false)
+}
+
+func (a *actuator) delete(ctx context.Context, logger logr.Logger, ex *extensionsv1alpha1.Extension, skipSecretsManagerCleanup, forceDelete bool) error {
 	namespace := ex.GetNamespace()
 
 	cluster, err := controller.GetCluster(ctx, a.client, namespace)
@@ -110,12 +127,23 @@ func (a *actuator) Delete(ctx context.Context, logger logr.Logger, ex *extension
 		return err
 	}
 
+	if skipSecretsManagerCleanup {
+		if err := managedresources.SetKeepObjects(ctx, a.client, namespace, constants.ManagedResourceNameSeed, true); err != nil {
+			return fmt.Errorf("failed to set keep objects on seed ManagedResource: %w", err)
+		}
+		if err := managedresources.SetKeepObjects(ctx, a.client, namespace, constants.ManagedResourceNameShoot, true); err != nil {
+			return fmt.Errorf("failed to set keep objects on shoot ManagedResource: %w", err)
+		}
+	}
+
 	if err := comp.Destroy(ctx); err != nil {
 		return fmt.Errorf("failed to destroy diki-operator: %w", err)
 	}
 
-	if err := comp.WaitCleanup(ctx); err != nil {
-		return err
+	if !forceDelete {
+		if err := comp.WaitCleanup(ctx); err != nil {
+			return err
+		}
 	}
 
 	if err := client.IgnoreNotFound(a.client.Delete(ctx, operatorShootAccessSecret.Secret)); err != nil {
@@ -125,45 +153,16 @@ func (a *actuator) Delete(ctx context.Context, logger logr.Logger, ex *extension
 		return err
 	}
 
+	if skipSecretsManagerCleanup {
+		return nil
+	}
+
 	secretsManager, err := extensionssecretsmanager.SecretsManagerForCluster(ctx, logger.WithName("secretsmanager"), clock.RealClock{}, a.client, cluster, secrets.ManagerIdentity, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create secrets manager: %w", err)
 	}
 
 	return secretsManager.Cleanup(ctx)
-}
-
-// ForceDelete the Extension resource.
-func (a *actuator) ForceDelete(ctx context.Context, logger logr.Logger, ex *extensionsv1alpha1.Extension) error {
-	return a.Delete(ctx, logger, ex)
-}
-
-// Migrate the Extension resource.
-func (a *actuator) Migrate(ctx context.Context, _ logr.Logger, ex *extensionsv1alpha1.Extension) error {
-	namespace := ex.GetNamespace()
-
-	cluster, err := controller.GetCluster(ctx, a.client, namespace)
-	if err != nil {
-		return fmt.Errorf("failed to get cluster: %w", err)
-	}
-
-	operatorShootAccessSecret := gutil.NewShootAccessSecret(gutil.SecretNamePrefixShootAccess+operatorShootAccessSecretNamePrefix, namespace)
-	runnerShootAccessSecret := gutil.NewShootAccessSecret(gutil.SecretNamePrefixShootAccess+runnerShootAccessSecretNamePrefix, namespace)
-
-	comp, err := a.newComponent(namespace, cluster, operatorShootAccessSecret, runnerShootAccessSecret, "", nil)
-	if err != nil {
-		return err
-	}
-
-	if err := managedresources.SetKeepObjects(ctx, a.client, namespace, constants.ManagedResourceNameShoot, true); err != nil {
-		return fmt.Errorf("failed to set keep objects on shoot ManagedResource: %w", err)
-	}
-
-	if err := comp.Destroy(ctx); err != nil {
-		return fmt.Errorf("failed to destroy diki-operator for migration: %w", err)
-	}
-
-	return comp.WaitCleanup(ctx)
 }
 
 // Restore the Extension resource.
