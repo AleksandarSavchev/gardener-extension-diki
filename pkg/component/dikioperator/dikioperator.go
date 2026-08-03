@@ -137,6 +137,7 @@ func (c *Component) seedResources() (map[string][]byte, error) {
 		deployment,
 		service,
 		c.serviceMonitor(),
+		c.verticalPodAutoscaler(),
 		c.role(),
 		c.roleBinding(),
 	)
