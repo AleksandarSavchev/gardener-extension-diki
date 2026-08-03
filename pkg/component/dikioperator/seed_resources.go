@@ -147,6 +147,7 @@ func (c *Component) deployment() *appsv1.Deployment {
 					Labels: c.podLabels(),
 				},
 				Spec: corev1.PodSpec{
+					PriorityClassName:  v1beta1constants.PriorityClassNameShootControlPlane300,
 					ServiceAccountName: constants.DikiOperatorServiceName,
 					SecurityContext: &corev1.PodSecurityContext{
 						SeccompProfile: &corev1.SeccompProfile{
