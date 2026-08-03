@@ -275,7 +275,7 @@ func (c *Component) validatingWebhookConfiguration() *admissionregistrationv1.Va
 		matchPolicy    = admissionregistrationv1.Equivalent
 		sideEffects    = admissionregistrationv1.SideEffectClassNone
 		timeoutSeconds = ptr.To[int32](10)
-		webhookURL     = fmt.Sprintf("https://%s.%s", constants.DikiOperatorServiceName, c.values.Namespace)
+		webhookURL     = fmt.Sprintf("https://%s.%s.svc", constants.DikiOperatorServiceName, c.values.Namespace)
 	)
 
 	return &admissionregistrationv1.ValidatingWebhookConfiguration{
@@ -334,7 +334,7 @@ func (c *Component) mutatingWebhookConfiguration() *admissionregistrationv1.Muta
 		matchPolicy    = admissionregistrationv1.Equivalent
 		sideEffects    = admissionregistrationv1.SideEffectClassNone
 		timeoutSeconds = ptr.To[int32](10)
-		webhookURL     = fmt.Sprintf("https://%s.%s", constants.DikiOperatorServiceName, c.values.Namespace)
+		webhookURL     = fmt.Sprintf("https://%s.%s.svc", constants.DikiOperatorServiceName, c.values.Namespace)
 	)
 
 	return &admissionregistrationv1.MutatingWebhookConfiguration{
