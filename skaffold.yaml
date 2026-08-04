@@ -17,9 +17,12 @@ build:
             - imagevector/images.yaml
             - pkg/cmd
             - pkg/component/dikioperator
-            - pkg/component/dikioperator/crds
+            - pkg/component/dikioperator/crds/diki.gardener.cloud_compliancescans.yaml
+            - pkg/component/dikioperator/crds/diki.gardener.cloud_reportoutputs.yaml
+            - pkg/component/dikioperator/crds/diki.gardener.cloud_scheduledcompliancescans.yaml
             - pkg/constants
             - pkg/controller/lifecycle
+            - pkg/secrets
             - VERSION
         ldflags:
           - '{{.LD_FLAGS}}'
