@@ -36,6 +36,13 @@ spec:
     spec:
       priorityClassName: gardener-system-900
       serviceAccountName: gardener-extension-diki
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: gardener-extension-diki
         image: {{ include "image" . }}
