@@ -10,8 +10,8 @@ import (
 	"fmt"
 	"time"
 
-	gardenerkubernetes "github.com/gardener/gardener/pkg/client/kubernetes"
 	resourcesv1alpha1 "github.com/gardener/gardener/pkg/apis/resources/v1alpha1"
+	gardenerkubernetes "github.com/gardener/gardener/pkg/client/kubernetes"
 	gutil "github.com/gardener/gardener/pkg/utils/gardener"
 	"github.com/gardener/gardener/pkg/utils/managedresources"
 	corev1 "k8s.io/api/core/v1"
