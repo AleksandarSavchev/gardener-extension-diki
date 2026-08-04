@@ -5,13 +5,16 @@
 package dikioperator
 
 import (
+	"encoding/json"
 	"fmt"
 
+	dikiconfigv1alpha1 "github.com/gardener/diki-operator/pkg/apis/config/v1alpha1"
 	v1beta1constants "github.com/gardener/gardener/pkg/apis/core/v1beta1/constants"
 	kubeapiserverconstants "github.com/gardener/gardener/pkg/component/kubernetes/apiserver/constants"
 	monitoringutils "github.com/gardener/gardener/pkg/component/observability/monitoring/utils"
 	gutil "github.com/gardener/gardener/pkg/utils/gardener"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
+	"go.yaml.in/yaml/v4"
 	appsv1 "k8s.io/api/apps/v1"
 	autoscalingv1 "k8s.io/api/autoscaling/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -20,6 +23,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 	vpaautoscalingv1 "k8s.io/autoscaler/vertical-pod-autoscaler/pkg/apis/autoscaling.k8s.io/v1"
+	componentbaseconfigv1alpha1 "k8s.io/component-base/config/v1alpha1"
 	"k8s.io/utils/ptr"
 
 	"github.com/gardener/gardener-extension-diki/pkg/constants"
@@ -36,7 +40,12 @@ func (c *Component) serviceAccount() *corev1.ServiceAccount {
 	}
 }
 
-func (c *Component) configMap() *corev1.ConfigMap {
+func (c *Component) configMap() (*corev1.ConfigMap, error) {
+	config, err := c.operatorConfig()
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate operator config: %w", err)
+	}
+
 	return &corev1.ConfigMap{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      constants.DikiOperatorServiceName,
@@ -44,51 +53,75 @@ func (c *Component) configMap() *corev1.ConfigMap {
 			Labels:    c.labels(),
 		},
 		Data: map[string]string{
-			configFileName: c.operatorConfig(),
+			configFileName: config,
 		},
-	}
+	}, nil
 }
 
-func (c *Component) operatorConfig() string {
-	return fmt.Sprintf(`apiVersion: config.diki.gardener.cloud/v1alpha1
-kind: DikiOperatorConfiguration
-log:
-  level: info
-  format: json
-controllers:
-  complianceScan:
-    syncPeriod: 1h
-    dikiRunner:
-      waitInterval: 5s
-      podCompletionTimeout: 10m
-      execTimeout: 30s
-      namespace: %[1]s
-      targetKubeconfig:
-        secretRef:
-          name: %[2]s
-          key: kubeconfig
-        tokenSecretRef:
-          name: %[3]s
-          key: token
-        mountPath: /var/run/secrets/gardener.cloud/shoot/generic-kubeconfig
-server:
-  healthProbes:
-    port: %[4]d
-  metrics:
-    port: %[5]d
-  webhooks:
-    port: 10443
-    tls:
-      serverCertDir: /etc/diki-operator/webhooks/tls
-leaderElection:
-  leaderElect: true
-  resourceName: diki-operator-leader-election
-  resourceNamespace: kube-system
-  leaseDuration: 15s
-  renewDeadline: 10s
-  retryPeriod: 2s
-  resourceLock: leases
-`, c.values.Namespace, c.values.GenericTokenKubeconfigSecretName, c.values.RunnerShootAccessSecretName, portHealth, portMetrics)
+func (c *Component) operatorConfig() (string, error) {
+	cfg := &dikiconfigv1alpha1.DikiOperatorConfiguration{
+		TypeMeta: metav1.TypeMeta{
+			APIVersion: dikiconfigv1alpha1.SchemeGroupVersion.String(),
+			Kind:       "DikiOperatorConfiguration",
+		},
+		Log: dikiconfigv1alpha1.Log{
+			Level:  "info",
+			Format: "json",
+		},
+		LeaderElection: &componentbaseconfigv1alpha1.LeaderElectionConfiguration{
+			LeaderElect:       ptr.To(true),
+			ResourceLock:      "leases",
+			ResourceName:      dikiconfigv1alpha1.DefaultLockObjectName,
+			ResourceNamespace: dikiconfigv1alpha1.DefaultLockObjectNamespace,
+		},
+		Controllers: dikiconfigv1alpha1.ControllerConfiguration{
+			ComplianceScan: dikiconfigv1alpha1.ComplianceScanConfig{
+				DikiRunner: dikiconfigv1alpha1.DikiRunnerConfig{
+					Namespace: c.values.Namespace,
+					TargetKubeconfig: &dikiconfigv1alpha1.KubeconfigConfig{
+						SecretRef: dikiconfigv1alpha1.SecretRef{
+							Name: c.values.GenericTokenKubeconfigSecretName,
+							Key:  ptr.To("kubeconfig"),
+						},
+						TokenSecretRef: &dikiconfigv1alpha1.SecretRef{
+							Name: c.values.RunnerShootAccessSecretName,
+							Key:  ptr.To("token"),
+						},
+						MountPath: gutil.VolumeMountPathGenericKubeconfig,
+					},
+				},
+			},
+		},
+		Server: dikiconfigv1alpha1.ServerConfiguration{
+			HealthProbes: &dikiconfigv1alpha1.Server{Port: portHealth},
+			Metrics:      &dikiconfigv1alpha1.Server{Port: portMetrics},
+			Webhooks: dikiconfigv1alpha1.HTTPSServer{
+				Server: dikiconfigv1alpha1.Server{Port: portWebhook},
+				TLS: dikiconfigv1alpha1.TLS{
+					ServerCertDir: webhookTLSMountPath,
+				},
+			},
+		},
+	}
+
+	// Marshal to JSON first because go.yaml.in/yaml/v4 ignores json: struct tags
+	// and the config types only have json: tags.
+	jsonData, err := json.Marshal(cfg)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal operator config to JSON: %w", err)
+	}
+
+	var raw any
+	if err := json.Unmarshal(jsonData, &raw); err != nil {
+		return "", fmt.Errorf("failed to unmarshal operator config JSON: %w", err)
+	}
+
+	yamlData, err := yaml.Marshal(raw)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal operator config to YAML: %w", err)
+	}
+
+	return string(yamlData), nil
 }
 
 func (c *Component) service() *corev1.Service {
@@ -347,7 +380,6 @@ func (c *Component) verticalPodAutoscaler() *vpaautoscalingv1.VerticalPodAutosca
 		},
 	}
 }
-
 
 func (c *Component) podLabels() map[string]string {
 	return map[string]string{

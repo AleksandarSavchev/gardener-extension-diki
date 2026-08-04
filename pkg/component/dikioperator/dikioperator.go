@@ -130,10 +130,15 @@ func (c *Component) seedResources() (map[string][]byte, error) {
 		return nil, fmt.Errorf("failed to inject webhook network policy annotations: %w", err)
 	}
 
+	configMap, err := c.configMap()
+	if err != nil {
+		return nil, err
+	}
+
 	return registry.AddAllAndSerialize(
 		c.serviceAccount(),
 		c.runServiceAccount(),
-		c.configMap(),
+		configMap,
 		deployment,
 		service,
 		c.serviceMonitor(),
