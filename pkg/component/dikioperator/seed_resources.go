@@ -12,6 +12,7 @@ import (
 	v1beta1constants "github.com/gardener/gardener/pkg/apis/core/v1beta1/constants"
 	kubeapiserverconstants "github.com/gardener/gardener/pkg/component/kubernetes/apiserver/constants"
 	monitoringutils "github.com/gardener/gardener/pkg/component/observability/monitoring/utils"
+	"github.com/gardener/gardener/pkg/utils"
 	gutil "github.com/gardener/gardener/pkg/utils/gardener"
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	"go.yaml.in/yaml/v4"
@@ -169,7 +170,7 @@ func (c *Component) deployment() *appsv1.Deployment {
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      constants.DikiOperatorServiceName,
 			Namespace: c.values.Namespace,
-			Labels:    c.labels(),
+			Labels:    utils.MergeStringMaps(c.labels(), c.haLabels()),
 		},
 		Spec: appsv1.DeploymentSpec{
 			Replicas:             ptr.To(c.values.Replicas),

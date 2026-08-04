@@ -11,6 +11,7 @@ import (
 	"time"
 
 	gardenerkubernetes "github.com/gardener/gardener/pkg/client/kubernetes"
+	resourcesv1alpha1 "github.com/gardener/gardener/pkg/apis/resources/v1alpha1"
 	gutil "github.com/gardener/gardener/pkg/utils/gardener"
 	"github.com/gardener/gardener/pkg/utils/managedresources"
 	corev1 "k8s.io/api/core/v1"
@@ -179,5 +180,11 @@ func (c *Component) shootResources() (map[string][]byte, error) {
 func (c *Component) labels() map[string]string {
 	return map[string]string{
 		"app.kubernetes.io/name": constants.DikiOperatorServiceName,
+	}
+}
+
+func (c *Component) haLabels() map[string]string {
+	return map[string]string{
+		resourcesv1alpha1.HighAvailabilityConfigType: resourcesv1alpha1.HighAvailabilityConfigTypeServer,
 	}
 }
